@@ -1,14 +1,29 @@
 import 'dart:async';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/firebase_features.dart';
 import '../../../models/note.dart';
 import '../../auth/application/auth_providers.dart';
+import '../data/cloud_sharing_note_repository.dart';
+import '../data/firestore_note_sharing.dart';
 import '../data/local_note_repository.dart';
 import '../domain/note_repository.dart';
 
 final noteRepositoryProvider = Provider<NoteRepository>((ref) {
-  final repository = LocalNoteRepository();
+  final app = cloudNoteSharingEnabled
+      ? ref.watch(firebaseAppProvider).asData?.value
+      : null;
+  final repository = app == null
+      ? LocalNoteRepository()
+      : CloudSharingNoteRepository(
+          FirestoreNoteSharing(
+            FirebaseFirestore.instanceFor(app: app),
+            FirebaseAuth.instanceFor(app: app),
+          ),
+        );
   ref.onDispose(repository.dispose);
   return repository;
 });

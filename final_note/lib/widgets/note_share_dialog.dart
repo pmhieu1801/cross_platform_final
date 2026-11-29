@@ -176,7 +176,8 @@ class _NoteShareDialogState extends State<_NoteShareDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Invite registered accounts by email and assign Read-only or Editable access.',
+                'Invite accounts by email and assign Read-only or Editable access. '
+                'Recipients must verify that email to open the shared note.',
                 style: text.bodySmall?.copyWith(color: tokens.textMuted),
               ),
               const SizedBox(height: AppSpacing.md),

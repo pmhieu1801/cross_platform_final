@@ -95,7 +95,7 @@ Repository       : https://github.com/pmhieu1801/cross_platform_final
 - `flutter_riverpod` (^3.4.3)    : Reactive, account-scoped state management.
 - `go_router` (^18.1.1)          : Declarative routing and `sessionRedirect` guard.
 - `shared_preferences` (^2.3.2)  : Local offline persistence per UID.
-- `cloud_firestore` (^7.2.0) : Private cross-device avatars.
+- `cloud_firestore` (^7.2.0) : Private cross-device avatars and shared text notes.
 - `image` (^4.10.2)         : PNG/JPEG metadata checks before avatar decoding.
 - `file_picker` (^13.4.1)    : Device image and attachment selection.
 - `cupertino_icons` (^1.0.8)     : Platform icon support.
@@ -115,6 +115,7 @@ Repository       : https://github.com/pmhieu1801/cross_platform_final
     - `FIREBASE_STORAGE_BUCKET`
   * Set FIREBASE_CLOUD_AVATARS=true only with the deployed avatar rules.
     An earlier local avatar is preserved until the user saves or resets it.
+  * Set FIREBASE_NOTE_SHARING=true with the deployed sharedNotes rules.
   * The current AI implementation is local and has no Gemini API integration.
 
 7. SETUP, TESTING AND RELEASE COMMANDS
@@ -136,14 +137,14 @@ configuration with the team's existing configuration before deployment.
 Keep the database and Hosting on the existing Spark plan.
 
   firebase deploy --only firestore --project noteflow-3f90d
-  flutter build web --release --dart-define-from-file=config/firebase.web.json --dart-define=FIREBASE_CLOUD_AVATARS=true
+  flutter build web --release --dart-define-from-file=config/firebase.web.json --dart-define=FIREBASE_CLOUD_AVATARS=true --dart-define=FIREBASE_NOTE_SHARING=true
   firebase deploy --only hosting --project noteflow-3f90d
 
 Build Android with Android SDK 36, JDK 21 and the team's release key.
 Copy android/key.properties.example to android/key.properties locally.
 Set the keystore path, alias and passwords. Keep them outside Git.
 
-  flutter build apk --release --dart-define-from-file=config/firebase.android.json --dart-define=FIREBASE_CLOUD_AVATARS=true
+  flutter build apk --release --dart-define-from-file=config/firebase.android.json --dart-define=FIREBASE_CLOUD_AVATARS=true --dart-define=FIREBASE_NOTE_SHARING=true
 
 The APK is in build/app/outputs/flutter-apk/app-release.apk. Verify its
 signature and install it on a clean Android device before recording the demo.
@@ -155,8 +156,11 @@ The deployment status and M1 regression evidence are in docs/m1-week2-regression
 - Firebase Email/Password is configured for project noteflow-3f90d.
   Include disposable grading accounts with preloaded data in the private
   submission. Keep the grading passwords there.
-- The checks below exercise the current UI. Production note sharing,
-  backend note authorization and remote synchronization are pending.
+- Signed-in collaborators can receive shared text notes after verifying the
+  invited email. Read-only, edit and revoke are enforced by Firestore.
+  Share again to publish notes whose invitations were created locally.
+  Private notes, password-protected notes and file attachments are local.
+  General offline note synchronization remains pending.
 - Note Password Protection (R23/R24):
   Open any note -> click the Lock icon (`Protect note with password`) -> enter
   and confirm a password (minimum 4 characters). Use `Lock now` inside the lock
@@ -164,7 +168,7 @@ The deployment status and M1 regression evidence are in docs/m1-week2-regression
 - Note Sharing & Real-Time Collaboration (R25/R26):
   Open any note -> click the Share icon (`Share note`) -> enter a collaborator's
   email address and choose `Read-only` or `Can edit`. Sign in as the recipient
-  account and open the `Shared with me` tab in the sidebar/bottom navigation.
+  account after verifying its email, then open the `Shared with me` tab in the sidebar/bottom navigation.
 - AI Summary (R27) & AI Question Answering (R28):
   * Inside any note editor, click the Sparkle icon (`AI Summary`) in the top
     toolbar, then click `Regenerate` to cycle through summary perspectives.

@@ -1,16 +1,26 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/firebase_config.dart';
+import '../../../core/firebase_features.dart';
 import '../data/firebase_auth_repository.dart';
 import '../domain/auth_repository.dart';
 import 'verification_providers.dart';
 
 final firebaseAppProvider = FutureProvider<FirebaseApp>((ref) async {
   final options = FirebaseConfig.fromEnvironment();
-  if (Firebase.apps.isNotEmpty) return Firebase.app();
-  return Firebase.initializeApp(options: options);
+  final app = Firebase.apps.isNotEmpty
+      ? Firebase.app()
+      : await Firebase.initializeApp(options: options);
+  if (cloudNoteSharingEnabled) {
+    // Revoked notes must not remain in a persistent Firestore cache.
+    FirebaseFirestore.instanceFor(app: app).settings = const Settings(
+      persistenceEnabled: false,
+    );
+  }
+  return app;
 });
 
 final authRepositoryProvider = FutureProvider<AuthRepository>((ref) async {

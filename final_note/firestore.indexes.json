@@ -5,6 +5,11 @@
       "collectionGroup": "accountAvatars",
       "fieldPath": "png",
       "indexes": []
+    },
+    {
+      "collectionGroup": "sharedNotes",
+      "fieldPath": "content",
+      "indexes": []
     }
   ]
 }
