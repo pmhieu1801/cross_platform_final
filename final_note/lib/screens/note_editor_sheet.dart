@@ -315,6 +315,10 @@ class _NoteEditorPanelState extends State<NoteEditorPanel> {
       passwordHash: _passwordHash,
       passwordSalt: _passwordSalt,
       shares: List<NoteShareEntry>.unmodifiable(_shares),
+      cloudPublished:
+          _lastSavedSnapshot?.cloudPublished ??
+          widget.initialNote?.cloudPublished ??
+          false,
     );
   }
 

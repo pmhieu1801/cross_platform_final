@@ -190,6 +190,7 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
 
   /// Currently open note in the desktop side-by-side editor (`null` if closed).
   Note? _activeEditorNote;
+  ValueNotifier<Note?>? _sharedSheetNote;
   bool _isCreatingNew = false;
   int _editorSessionCounter = 0;
   String _editorSessionKey = 'editor-session-0';
@@ -222,6 +223,14 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
   @override
   void didUpdateWidget(covariant NotesHomeScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final sheet = _sharedSheetNote;
+    final shared = sheet?.value;
+    if (sheet != null && shared != null && widget.sharedNotes != null) {
+      final latest = _findOpenNote(widget.sharedNotes!, shared);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && identical(_sharedSheetNote, sheet)) sheet.value = latest;
+      });
+    }
     final active = _activeEditorNote;
     if (active != null &&
         (widget.notes != null || widget.sharedNotes != null)) {
@@ -229,15 +238,22 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
         ...(widget.notes ?? const <Note>[]),
         ...(widget.sharedNotes ?? const <Note>[]),
       ];
-      final matchIndex = combined.indexWhere((item) => item.id == active.id);
-      if (matchIndex == -1) {
+      final latest = _findOpenNote(combined, active);
+      if (latest == null) {
         // The note was deleted or share access was revoked in real time (R26).
         _activeEditorNote = null;
         _isCreatingNew = false;
       } else {
-        _activeEditorNote = combined[matchIndex];
+        _activeEditorNote = latest;
       }
     }
+  }
+
+  Note? _findOpenNote(List<Note> notes, Note active) {
+    for (final note in notes) {
+      if (note.id == active.id && note.ownerUid == active.ownerUid) return note;
+    }
+    return null;
   }
 
   @override
@@ -1016,44 +1032,78 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
       return;
     }
 
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) {
-        return Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
-          ),
-          child: SingleChildScrollView(
-            child: NoteEditorPanel(
-              initialNote: note,
-              noteFontScale: widget.noteFontScale,
-              availableLabels: _labels,
-              debounceDuration: widget.editorDebounceDuration,
-              readOnly: _isReadOnlyForViewer(note),
-              sharedByEmail: note == null
-                  ? null
-                  : _viewerShareEntry(note)?.sharedByEmail,
-              sharedAt: note == null ? null : _viewerShareEntry(note)?.sharedAt,
-              onSave: _saveNote,
-              onDelete: (target) => _deleteNoteWithoutConfirm(target.id),
-              onEnablePassword: _handleEnableNotePassword,
-              onChangePassword: _handleChangeNotePassword,
-              onDisablePassword: _handleDisableNotePassword,
-              onLockSession: note == null
-                  ? null
-                  : () => _lockNoteSession(note.id),
-              onShareNote: _handleShareNote,
-              onUpdateSharePermission: _handleUpdateSharePermission,
-              onRevokeShare: _handleRevokeShare,
-              onClose: () => Navigator.of(sheetContext).pop(),
+    final sharedSheet = note != null && _viewerShareEntry(note) != null
+        ? ValueNotifier<Note?>(note)
+        : null;
+    _sharedSheetNote = sharedSheet;
+    Widget editor(BuildContext sheetContext, Note? openedNote) {
+      return NoteEditorPanel(
+        initialNote: openedNote,
+        noteFontScale: widget.noteFontScale,
+        availableLabels: _labels,
+        debounceDuration: widget.editorDebounceDuration,
+        readOnly: _isReadOnlyForViewer(openedNote),
+        sharedByEmail: openedNote == null
+            ? null
+            : _viewerShareEntry(openedNote)?.sharedByEmail,
+        sharedAt: openedNote == null
+            ? null
+            : _viewerShareEntry(openedNote)?.sharedAt,
+        onSave: _saveNote,
+        onDelete: (target) => _deleteNoteWithoutConfirm(target.id),
+        onEnablePassword: _handleEnableNotePassword,
+        onChangePassword: _handleChangeNotePassword,
+        onDisablePassword: _handleDisableNotePassword,
+        onLockSession: openedNote == null
+            ? null
+            : () => _lockNoteSession(openedNote.id),
+        onShareNote: _handleShareNote,
+        onUpdateSharePermission: _handleUpdateSharePermission,
+        onRevokeShare: _handleRevokeShare,
+        onClose: () => Navigator.of(sheetContext).pop(),
+      );
+    }
+
+    try {
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: Colors.transparent,
+        builder: (sheetContext) {
+          return Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
             ),
-          ),
-        );
-      },
-    );
+            child: SingleChildScrollView(
+              child: sharedSheet == null
+                  ? editor(sheetContext, note)
+                  : ValueListenableBuilder<Note?>(
+                      valueListenable: sharedSheet,
+                      builder: (context, latest, _) {
+                        if (latest != null) return editor(sheetContext, latest);
+                        return AlertDialog(
+                          title: const Text('Shared note unavailable'),
+                          content: const Text(
+                            'Sharing access ended or you are offline.',
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.of(sheetContext).pop(),
+                              child: const Text('Close'),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+            ),
+          );
+        },
+      );
+    } finally {
+      if (identical(_sharedSheetNote, sharedSheet)) _sharedSheetNote = null;
+      sharedSheet?.dispose();
+    }
   }
 
   @override

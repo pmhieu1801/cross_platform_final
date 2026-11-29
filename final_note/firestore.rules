@@ -19,5 +19,91 @@ service cloud.firestore {
       allow get: if isOwner();
       allow create, update: if isOwner() && validAvatar();
     }
+
+    match /sharedNotes/{documentId} {
+      function signedIn() {
+        return request.auth != null;
+      }
+
+      function owner(data) {
+        return signedIn() && data.ownerUid == request.auth.uid;
+      }
+
+      function verifiedEmail() {
+        return signedIn() && request.auth.token.email_verified == true
+          && request.auth.token.email is string;
+      }
+
+      function recipient(data) {
+        return verifiedEmail()
+          && request.auth.token.email.lower() in data.recipients;
+      }
+
+      function validText(data) {
+        return data.title is string && data.title.size() <= 300
+          && data.content is string && data.content.size() <= 100000
+          && data.labels is list && data.labels.size() <= 40
+          && data.colorIndex is int && data.colorIndex >= 0
+          && data.colorIndex <= 100 && data.updatedAt is timestamp;
+      }
+
+      function validAccess(data) {
+        return data.recipients is list && data.editors is list
+          && data.recipients.size() <= 20 && data.editors.size() <= 20
+          && data.recipients.toSet().size() == data.recipients.size()
+          && data.editors.toSet().size() == data.editors.size()
+          && data.recipients.hasAll(data.editors);
+      }
+
+      function validPin(data) {
+        return data.isPinned is bool
+          && (data.pinnedAt == null || data.pinnedAt is timestamp);
+      }
+
+      function validDocument(data) {
+        let fields = ['ownerUid', 'ownerEmail', 'noteId', 'createdAt',
+          'recipients', 'editors', 'title', 'content', 'labels', 'colorIndex',
+          'updatedAt', 'isPinned', 'pinnedAt'];
+        return data.keys().hasAll(fields) && data.keys().hasOnly(fields)
+          && data.noteId is string
+          && data.noteId.matches('[A-Za-z0-9_.:-]{1,160}')
+          && documentId == data.ownerUid + '~' + data.noteId
+          && data.ownerEmail is string && data.ownerEmail.size() <= 254
+          && data.createdAt is timestamp
+          && validText(data) && validAccess(data) && validPin(data);
+      }
+
+      function ownerUpdate() {
+        let changed = request.resource.data.diff(resource.data).affectedKeys();
+        return owner(resource.data)
+          && changed.hasOnly(['recipients', 'editors', 'title', 'content',
+            'labels', 'colorIndex', 'updatedAt', 'isPinned', 'pinnedAt'])
+          && (!changed.hasAny(['title', 'content', 'labels', 'colorIndex', 'updatedAt'])
+            || request.resource.data.updatedAt == request.time);
+      }
+
+      function editorUpdate() {
+        return recipient(resource.data)
+          && request.auth.token.email.lower() in resource.data.editors
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['title', 'content', 'labels', 'colorIndex', 'updatedAt'])
+          && request.resource.data.updatedAt == request.time;
+      }
+
+      allow get: if signedIn() && (
+        (request.auth.uid.matches('[A-Za-z0-9_-]+')
+          && documentId.matches(request.auth.uid + '~[A-Za-z0-9_.:-]+'))
+        || recipient(resource.data));
+      allow list: if owner(resource.data) || recipient(resource.data);
+      allow create: if owner(request.resource.data)
+        && validDocument(request.resource.data)
+        && request.resource.data.ownerEmail == request.auth.token.email.lower()
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.recipients.size() > 0;
+      allow update: if validDocument(request.resource.data)
+        && (ownerUpdate() || editorUpdate());
+      allow delete: if owner(resource.data);
+    }
   }
 }

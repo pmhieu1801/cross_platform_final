@@ -288,6 +288,7 @@ class Note {
     this.passwordHash,
     this.passwordSalt,
     this.shares = const <NoteShareEntry>[],
+    this.cloudPublished = false,
   });
 
   final String id;
@@ -306,6 +307,7 @@ class Note {
   final String? passwordHash;
   final String? passwordSalt;
   final List<NoteShareEntry> shares;
+  final bool cloudPublished;
 
   /// Whether this note is protected by an individual note password (R23).
   bool get isPasswordProtected =>
@@ -380,6 +382,7 @@ class Note {
         .toList(),
     if (passwordHash != null) 'passwordHash': passwordHash,
     if (passwordSalt != null) 'passwordSalt': passwordSalt,
+    if (cloudPublished) 'cloudPublished': true,
     if (shares.isNotEmpty)
       'shares': shares.map((share) => share.toJson()).toList(),
   };
@@ -436,6 +439,7 @@ class Note {
       passwordHash: json['passwordHash']?.toString(),
       passwordSalt: json['passwordSalt']?.toString(),
       shares: shares,
+      cloudPublished: json['cloudPublished'] == true,
     );
   }
 
@@ -458,6 +462,7 @@ class Note {
     String? passwordSalt,
     bool clearPasswordProtection = false,
     List<NoteShareEntry>? shares,
+    bool? cloudPublished,
   }) {
     return Note(
       id: id ?? this.id,
@@ -480,6 +485,7 @@ class Note {
           ? null
           : (passwordSalt ?? this.passwordSalt),
       shares: shares ?? this.shares,
+      cloudPublished: cloudPublished ?? this.cloudPublished,
     );
   }
 }
